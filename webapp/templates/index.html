@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Digits Recognition</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #0f172a;
+            color: #e2e8f0;
+            margin: 0;
+            padding: 40px 20px;
+        }
+
+        main {
+            max-width: 720px;
+            margin: auto;
+            padding: 32px;
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 20px;
+        }
+
+        h1 {
+            margin-top: 0;
+        }
+
+        .muted {
+            color: #94a3b8;
+        }
+
+        form {
+            display: flex;
+            gap: 12px;
+            margin: 24px 0;
+            flex-wrap: wrap;
+        }
+
+        input, button {
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 16px;
+        }
+
+        input {
+            width: 120px;
+            background: #0f172a;
+            color: white;
+            border: 1px solid #475569;
+        }
+
+        button {
+            background: #2563eb;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #1d4ed8;
+        }
+
+        .result {
+            display: flex;
+            align-items: center;
+            gap: 32px;
+            padding: 24px 0;
+            flex-wrap: wrap;
+        }
+
+        canvas {
+            width: 240px;
+            max-width: 100%;
+            height: auto;
+            image-rendering: pixelated;
+            background: black;
+            border: 1px solid #475569;
+            border-radius: 8px;
+        }
+
+        .digit {
+            font-size: 64px;
+            font-weight: bold;
+            color: #60a5fa;
+            margin: 8px 0;
+        }
+
+        progress {
+            width: 100%;
+            accent-color: #2563eb;
+        }
+
+        .stats {
+            display: flex;
+            gap: 32px;
+            border-top: 1px solid #334155;
+            padding-top: 20px;
+        }
+
+        .correct {
+            color: #4ade80;
+        }
+
+        .incorrect {
+            color: #f87171;
+        }
+    </style>
+</head>
+
+<body>
+<main>
+    <h1>Digits Recognition</h1>
+    <p class="muted">
+        Handwritten digit recognition using Random Forest
+    </p>
+    <p class="muted">
+        Model trained with Kubeflow Pipelines
+    </p>
+
+    <form id="prediction-form">
+        <label for="sample-index">
+            Sample index (0–{{ test_samples - 1 }})
+        </label>
+
+        <input
+            id="sample-index"
+            type="number"
+            min="0"
+            max="{{ test_samples - 1 }}"
+            value="0"
+            required
+        >
+
+        <button type="submit">Predict digit</button>
+    </form>
+
+    <p id="status" role="status"></p>
+
+    <section class="result">
+        <canvas id="digit-image" width="8" height="8"
+                aria-label="Selected digit image"></canvas>
+
+        <div>
+            <span class="muted">Predicted digit</span>
+            <div class="digit" id="predicted-digit">—</div>
+
+            <p>Actual digit: <strong id="actual-digit">—</strong></p>
+            <p>Confidence: <strong id="confidence">—</strong></p>
+
+            <progress id="confidence-bar" max="1" value="0"></progress>
+
+            <p id="prediction-status"></p>
+        </div>
+    </section>
+
+    <section class="stats">
+        <div>
+            <p class="muted">Model accuracy</p>
+            <h2 id="accuracy">—</h2>
+        </div>
+
+        <div>
+            <p class="muted">Test samples</p>
+            <h2>{{ test_samples }}</h2>
+        </div>
+    </section>
+</main>
+
+<script>
+    const form = document.getElementById("prediction-form");
+    const canvas = document.getElementById("digit-image");
+    const ctx = canvas.getContext("2d");
+
+    function drawDigit(pixels) {
+        for (let y = 0; y < 8; y++) {
+            for (let x = 0; x < 8; x++) {
+                const value = Math.round(pixels[y][x] * 255 / 16);
+
+                ctx.fillStyle = `rgb(${value}, ${value}, ${value})`;
+                ctx.fillRect(x, y, 1, 1);
+            }
+        }
+    }
+
+    async function predictDigit() {
+        const index = document.getElementById("sample-index").value;
+        const status = document.getElementById("status");
+
+        status.textContent = "Predicting...";
+
+        try {
+            const response = await fetch(`/api/predict/${index}`);
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.error || "Prediction failed");
+            }
+
+            drawDigit(data.pixels);
+
+            document.getElementById("predicted-digit").textContent =
+                data.predicted_digit;
+
+            document.getElementById("actual-digit").textContent =
+                data.actual_digit;
+
+            document.getElementById("confidence").textContent =
+                (data.confidence * 100).toFixed(2) + "%";
+
+            document.getElementById("confidence-bar").value =
+                data.confidence;
+
+            document.getElementById("accuracy").textContent =
+                (data.model_accuracy * 100).toFixed(2) + "%";
+
+            const result = document.getElementById("prediction-status");
+
+            result.textContent = data.correct
+                ? "Correct prediction"
+                : "Incorrect prediction";
+
+            result.className = data.correct
+                ? "correct"
+                : "incorrect";
+
+            status.textContent = "Sample " + index + " processed";
+
+        } catch (error) {
+            status.textContent = error.message;
+        }
+    }
+
+    form.addEventListener("submit", function(event) {
+        event.preventDefault();
+        predictDigit();
+    });
+</script>
+</body>
+</html>

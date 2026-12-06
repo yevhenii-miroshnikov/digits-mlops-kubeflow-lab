@@ -1,0 +1,11 @@
+**
+
+!webapp/
+!webapp/app.py
+!webapp/requirements.txt
+!webapp/templates/
+!webapp/templates/index.html
+
+!artifacts/
+!artifacts/model.joblib
+!artifacts/test_data.npz

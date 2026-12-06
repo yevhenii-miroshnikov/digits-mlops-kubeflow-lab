@@ -1,0 +1,396 @@
+# PIPELINE DEFINITION
+# Name: digits-mlops-pipeline
+# Description: Handwritten digit recognition using Random Forest
+# Inputs:
+#    sample_index: int [Default: 0.0]
+components:
+  comp-evaluate-model:
+    executorLabel: exec-evaluate-model
+    inputDefinitions:
+      artifacts:
+        test_data:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+        trained_model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+    outputDefinitions:
+      artifacts:
+        metrics:
+          artifactType:
+            schemaTitle: system.Metrics
+            schemaVersion: 0.0.1
+  comp-load-data:
+    executorLabel: exec-load-data
+    outputDefinitions:
+      artifacts:
+        raw_data:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+  comp-prediction:
+    executorLabel: exec-prediction
+    inputDefinitions:
+      artifacts:
+        test_data:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+        trained_model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+      parameters:
+        sample_index:
+          defaultValue: 0.0
+          isOptional: true
+          parameterType: NUMBER_INTEGER
+    outputDefinitions:
+      artifacts:
+        prediction_result:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+  comp-prepare-data:
+    executorLabel: exec-prepare-data
+    inputDefinitions:
+      artifacts:
+        raw_data:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+    outputDefinitions:
+      artifacts:
+        test_data:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+        train_data:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+  comp-train-model:
+    executorLabel: exec-train-model
+    inputDefinitions:
+      artifacts:
+        train_data:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+    outputDefinitions:
+      artifacts:
+        trained_model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+deploymentSpec:
+  executors:
+    exec-evaluate-model:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - evaluate_model
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn==1.7.2'\
+          \ 'numpy==2.5.5' 'scipy==1.18.1' 'joblib==1.5.2'  &&  python3 -m pip install\
+          \ --quiet --no-warn-script-location 'kfp==2.16.1' '--no-deps' 'typing-extensions>=3.7.4,<5;\
+          \ python_version<\"3.9\"' && \"$0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef evaluate_model(\n    test_data: Input[Dataset],\n    trained_model:\
+          \ Input[Model],\n    metrics: Output[Metrics]\n):\n    import numpy as np\n\
+          \    import joblib\n    from sklearn.metrics import (\n        accuracy_score,\n\
+          \        precision_score,\n        recall_score,\n        f1_score\n   \
+          \ )\n\n    with np.load(test_data.path) as data:\n        X_test = data[\"\
+          X\"]\n        y_test = data[\"y\"]\n\n    model = joblib.load(trained_model.path)\n\
+          \n    y_pred = model.predict(X_test)\n\n    accuracy = accuracy_score(y_test,\
+          \ y_pred)\n    precision = precision_score(\n        y_test, y_pred, average=\"\
+          macro\", zero_division=0\n    )\n    recall = recall_score(\n        y_test,\
+          \ y_pred, average=\"macro\", zero_division=0\n    )\n    f1 = f1_score(\n\
+          \        y_test, y_pred, average=\"macro\", zero_division=0\n    )\n\n \
+          \   metrics.log_metric(\"accuracy\", float(accuracy))\n    metrics.log_metric(\"\
+          precision\", float(precision))\n    metrics.log_metric(\"recall\", float(recall))\n\
+          \    metrics.log_metric(\"f1_score\", float(f1))\n\n    print(f\"Testing\
+          \ samples: {len(X_test)}\")\n    print(f\"Correct predictions: {int(np.sum(y_test\
+          \ == y_pred))}\")\n    print(f\"Accuracy: {accuracy:.4f}\")\n    print(f\"\
+          Precision: {precision:.4f}\")\n    print(f\"Recall: {recall:.4f}\")\n  \
+          \  print(f\"F1-score: {f1:.4f}\")\n\n"
+        image: python:3.12-slim
+    exec-load-data:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - load_data
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn==1.7.2'\
+          \ 'numpy==2.5.5'  &&  python3 -m pip install --quiet --no-warn-script-location\
+          \ 'kfp==2.16.1' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"\
+          3.9\"' && \"$0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef load_data(raw_data: Output[Dataset]):\n    import numpy as np\n\
+          \    from sklearn.datasets import load_digits\n\n    digits = load_digits()\n\
+          \n    X = digits.data\n    y = digits.target\n\n    with open(raw_data.path,\
+          \ \"wb\") as file:\n        np.savez_compressed(file, X=X, y=y)\n\n    raw_data.metadata[\"\
+          samples\"] = int(X.shape[0])\n    raw_data.metadata[\"features\"] = int(X.shape[1])\n\
+          \n    print(f\"Dataset loaded: {X.shape[0]} samples\")\n    print(f\"Number\
+          \ of features: {X.shape[1]}\")\n    print(f\"Number of classes: {len(digits.target_names)}\"\
+          )\n\n"
+        image: python:3.12-slim
+    exec-prediction:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - prediction
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn==1.7.2'\
+          \ 'numpy==2.5.5' 'scipy==1.18.1' 'joblib==1.5.2'  &&  python3 -m pip install\
+          \ --quiet --no-warn-script-location 'kfp==2.16.1' '--no-deps' 'typing-extensions>=3.7.4,<5;\
+          \ python_version<\"3.9\"' && \"$0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef prediction(\n    test_data: Input[Dataset],\n    trained_model:\
+          \ Input[Model],\n    prediction_result: Output[Artifact],\n    sample_index:\
+          \ int = 0\n):\n    import json\n    import numpy as np\n    import joblib\n\
+          \n    with np.load(test_data.path) as data:\n        X_test = data[\"X\"\
+          ]\n        y_test = data[\"y\"]\n\n    if not 0 <= sample_index < len(X_test):\n\
+          \        raise ValueError(\"Invalid sample index\")\n\n    model = joblib.load(trained_model.path)\n\
+          \n    sample = X_test[sample_index].reshape(1, -1)\n\n    predicted_digit\
+          \ = int(model.predict(sample)[0])\n    actual_digit = int(y_test[sample_index])\n\
+          \n    probabilities = model.predict_proba(sample)[0]\n    confidence = float(probabilities.max())\n\
+          \n    result = {\n        \"sample_index\": sample_index,\n        \"actual_digit\"\
+          : actual_digit,\n        \"predicted_digit\": predicted_digit,\n       \
+          \ \"confidence\": confidence,\n        \"correct\": predicted_digit == actual_digit\n\
+          \    }\n\n    with open(prediction_result.path, \"w\", encoding=\"utf-8\"\
+          ) as file:\n        json.dump(result, file, indent=2)\n\n    prediction_result.metadata.update(result)\n\
+          \n    print(f\"Sample index: {sample_index}\")\n    print(f\"Actual digit:\
+          \ {actual_digit}\")\n    print(f\"Predicted digit: {predicted_digit}\")\n\
+          \    print(f\"Confidence: {confidence:.2%}\")\n    print(f\"Correct prediction:\
+          \ {predicted_digit == actual_digit}\")\n\n"
+        image: python:3.12-slim
+    exec-prepare-data:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - prepare_data
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn==1.7.2'\
+          \ 'numpy==2.5.5'  &&  python3 -m pip install --quiet --no-warn-script-location\
+          \ 'kfp==2.16.1' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"\
+          3.9\"' && \"$0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef prepare_data(\n    raw_data: Input[Dataset],\n    train_data:\
+          \ Output[Dataset],\n    test_data: Output[Dataset]\n):\n    import numpy\
+          \ as np\n    from sklearn.model_selection import train_test_split\n\n  \
+          \  with np.load(raw_data.path) as data:\n        X = data[\"X\"]\n     \
+          \   y = data[\"y\"]\n\n    X_train, X_test, y_train, y_test = train_test_split(\n\
+          \        X,\n        y,\n        test_size=0.2,\n        random_state=42,\n\
+          \        stratify=y\n    )\n\n    with open(train_data.path, \"wb\") as\
+          \ file:\n        np.savez_compressed(file, X=X_train, y=y_train)\n\n   \
+          \ with open(test_data.path, \"wb\") as file:\n        np.savez_compressed(file,\
+          \ X=X_test, y=y_test)\n\n    train_data.metadata[\"samples\"] = int(len(X_train))\n\
+          \    train_data.metadata[\"features\"] = int(X_train.shape[1])\n\n    test_data.metadata[\"\
+          samples\"] = int(len(X_test))\n    test_data.metadata[\"features\"] = int(X_test.shape[1])\n\
+          \n    print(f\"Training samples: {len(X_train)}\")\n    print(f\"Testing\
+          \ samples: {len(X_test)}\")\n    print(f\"Number of features: {X_train.shape[1]}\"\
+          )\n\n"
+        image: python:3.12-slim
+    exec-train-model:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - train_model
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn==1.7.2'\
+          \ 'numpy==2.5.5' 'scipy==1.18.1' 'joblib==1.5.2'  &&  python3 -m pip install\
+          \ --quiet --no-warn-script-location 'kfp==2.16.1' '--no-deps' 'typing-extensions>=3.7.4,<5;\
+          \ python_version<\"3.9\"' && \"$0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef train_model(\n    train_data: Input[Dataset],\n    trained_model:\
+          \ Output[Model]\n):\n    import numpy as np\n    import joblib\n    from\
+          \ sklearn.ensemble import RandomForestClassifier\n\n    with np.load(train_data.path)\
+          \ as data:\n        X_train = data[\"X\"]\n        y_train = data[\"y\"\
+          ]\n\n    model = RandomForestClassifier(\n        n_estimators=100,\n  \
+          \      random_state=42,\n        n_jobs=2\n    )\n\n    model.fit(X_train,\
+          \ y_train)\n\n    joblib.dump(model, trained_model.path)\n\n    trained_model.metadata[\"\
+          framework\"] = \"scikit-learn\"\n    trained_model.metadata[\"algorithm\"\
+          ] = \"RandomForestClassifier\"\n    trained_model.metadata[\"n_estimators\"\
+          ] = 100\n    trained_model.metadata[\"training_samples\"] = int(len(X_train))\n\
+          \n    print(\"Model training completed\")\n    print(f\"Training samples:\
+          \ {len(X_train)}\")\n    print(f\"Number of trees: {len(model.estimators_)}\"\
+          )\n    print(f\"Model saved to: {trained_model.path}\")\n\n"
+        image: python:3.12-slim
+pipelineInfo:
+  description: Handwritten digit recognition using Random Forest
+  name: digits-mlops-pipeline
+root:
+  dag:
+    tasks:
+      evaluate-model:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-evaluate-model
+        dependentTasks:
+        - prepare-data
+        - train-model
+        inputs:
+          artifacts:
+            test_data:
+              taskOutputArtifact:
+                outputArtifactKey: test_data
+                producerTask: prepare-data
+            trained_model:
+              taskOutputArtifact:
+                outputArtifactKey: trained_model
+                producerTask: train-model
+        taskInfo:
+          name: evaluate-model
+      load-data:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-load-data
+        taskInfo:
+          name: load-data
+      prediction:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-prediction
+        dependentTasks:
+        - evaluate-model
+        - prepare-data
+        - train-model
+        inputs:
+          artifacts:
+            test_data:
+              taskOutputArtifact:
+                outputArtifactKey: test_data
+                producerTask: prepare-data
+            trained_model:
+              taskOutputArtifact:
+                outputArtifactKey: trained_model
+                producerTask: train-model
+          parameters:
+            sample_index:
+              componentInputParameter: sample_index
+        taskInfo:
+          name: prediction
+      prepare-data:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-prepare-data
+        dependentTasks:
+        - load-data
+        inputs:
+          artifacts:
+            raw_data:
+              taskOutputArtifact:
+                outputArtifactKey: raw_data
+                producerTask: load-data
+        taskInfo:
+          name: prepare-data
+      train-model:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-train-model
+        dependentTasks:
+        - prepare-data
+        inputs:
+          artifacts:
+            train_data:
+              taskOutputArtifact:
+                outputArtifactKey: train_data
+                producerTask: prepare-data
+        taskInfo:
+          name: train-model
+  inputDefinitions:
+    parameters:
+      sample_index:
+        defaultValue: 0.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
+schemaVersion: 2.1.0
+sdkVersion: kfp-2.16.1
