@@ -110,6 +110,23 @@
         .incorrect {
             color: #f87171;
         }
+
+        .tech-stack {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin: 16px 0 24px;
+        }
+
+        .tech-stack span {
+            padding: 5px 10px;
+            border: 1px solid #0d9488;
+            border-radius: 6px;
+            background: #134e4a;
+            color: #99f6e4;
+            font-size: 13px;
+            font-weight: 500;
+        }
     </style>
 </head>
 
@@ -122,6 +139,11 @@
     <p class="muted">
         Model trained with Kubeflow Pipelines
     </p>
+    <div class="tech-stack">
+        <span>Kubeflow</span>
+        <span>GitHub Actions</span>
+        <span>ArgoCD</span>
+    </div>
 
     <form id="prediction-form">
         <label for="sample-index">
