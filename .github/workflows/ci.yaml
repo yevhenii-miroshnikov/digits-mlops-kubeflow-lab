@@ -1,0 +1,55 @@
+
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test application
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            webapp/requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install -r requirements.txt -r webapp/requirements.txt
+          python -m pip check
+
+      - name: Verify ML artifacts
+        run: sha256sum -c artifacts/SHA256SUMS
+
+      - name: Check Python syntax
+        run: |
+          python -m py_compile pipeline/components.py
+          python -m py_compile pipeline/pipeline.py
+          python -m py_compile webapp/app.py
+          python -m py_compile tests/test_webapp.py
+
+      - name: Compile Kubeflow pipeline
+        run: python -m pipeline.pipeline
+
+      - name: Run automated tests
+        run: python -m unittest discover -s tests -v
