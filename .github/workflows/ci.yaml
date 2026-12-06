@@ -89,3 +89,49 @@ jobs:
 
       - name: Push Docker image
         run: docker push "$IMAGE_NAME:$GITHUB_SHA"
+
+  update-manifest:
+    name: Update Kubernetes deployment
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    env:
+      IMAGE_NAME: ghcr.io/${{ github.repository }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: true
+
+      - name: Update deployment manifest
+        run: |
+          git fetch origin main
+
+          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
+            echo "Main branch has changed. Skipping outdated deployment update."
+            exit 0
+          fi
+
+          MANIFEST="infrastructure/kubernetes/deployment.yaml"
+
+          sed -i "s|^          image: .*|          image: $IMAGE_NAME:$GITHUB_SHA|" "$MANIFEST"
+
+          grep -Fx "          image: $IMAGE_NAME:$GITHUB_SHA" "$MANIFEST"
+
+          if git diff --quiet -- "$MANIFEST"; then
+            echo "Deployment manifest is already up to date."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add "$MANIFEST"
+          git commit -m "Update deployment image to $GITHUB_SHA"
+          git push origin HEAD:main
