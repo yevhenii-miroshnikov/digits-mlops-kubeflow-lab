@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: webapp
-          image: ghcr.io/yevhenii-miroshnikov/digits-mlops-kubeflow-lab:2375f06f4f8e529f4d36966be16fdbb498c82a74
+          image: ghcr.io/yevhenii-miroshnikov/digits-mlops-kubeflow-lab:b8b1f951d37c7f7b6277fe0ce61317c2d29ac7e1
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000
